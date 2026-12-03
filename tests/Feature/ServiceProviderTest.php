@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Pharaonic\Laravel\Reacts\Models\Reaction;
@@ -17,6 +19,7 @@ test('the configuration defaults are merged', function () {
     $this->assertSame('reactions', $config->get('pharaonic.reacts.table'));
     $this->assertNull($config->get('pharaonic.reacts.connection'));
     $this->assertSame('multiple', $config->get('pharaonic.reacts.mode'));
+    $this->assertTrue($config->get('pharaonic.reacts.events'));
     $this->assertSame('default', $config->get('pharaonic.reacts.default_group'));
     $this->assertSame(['default', 'posts', 'chat'], array_keys($config->get('pharaonic.reacts.groups')));
 });
@@ -27,6 +30,10 @@ test('the configuration is published to config pharaonic', function () {
 
 test('the migrations are published to database migrations', function () {
     assertPublishedByEveryTag(__DIR__.'/../../database/migrations', $this->app->databasePath('migrations'), 'migrations');
+});
+
+test('the translations are published to lang vendor reacts', function () {
+    assertPublishedByEveryTag(__DIR__.'/../../resources/lang', lang_path('vendor/reacts'), 'translations');
 });
 
 test('the package registers no routes', function () {
@@ -44,10 +51,18 @@ function assertPublishedByEveryTag(string $source, string $target, string $kind)
         $published = [];
 
         foreach (ServiceProvider::pathsToPublish(ReactsServiceProvider::class, $tag) as $from => $to) {
-            $published[realpath($from) ?: $from] = $to;
+            $published[normalizedPath(realpath($from) ?: $from)] = normalizedPath($to);
         }
 
-        Assert::assertArrayHasKey($source, $published, $tag);
-        Assert::assertSame($target, $published[$source], $tag);
+        Assert::assertArrayHasKey(normalizedPath($source), $published, $tag);
+        Assert::assertSame(normalizedPath($target), $published[normalizedPath($source)], $tag);
     }
+}
+
+/**
+ * The path with forward slashes, so Windows paths compare equal.
+ */
+function normalizedPath(string $path): string
+{
+    return str_replace('\\', '/', $path);
 }
