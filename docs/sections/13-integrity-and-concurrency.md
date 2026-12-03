@@ -12,7 +12,7 @@ The hashes are SHA-256 of the morph types, keys and type, so the indexes stay sm
 
 ### How a write runs
 
-`react()` and `toggleReaction()` run in one transaction and lock the pair's existing rows first, so writes on the same pair wait for each other. In single mode a replacement updates the locked row in place rather than deleting and inserting, so the pair is never empty in between. Only on a pair with no reaction yet can two requests insert at once: the unique index refuses the second insert, and that write reads the pair again and decides anew, so a duplicate becomes a no-op and a different type in single mode becomes a replacement. Outside your own transaction, Laravel retries a deadlock or a busy SQLite database up to five times.
+`react()` and `toggleReaction()` run in one transaction and lock the pair's existing rows first, so writes on the same pair wait for each other. In single mode a replacement updates the locked row in place rather than deleting and inserting, so the pair is never empty in between. Only on a pair with no reaction yet can two requests insert at once: the unique index refuses the second insert, and that write reads the pair again and decides anew, so a duplicate becomes a no-op and a different type in single mode becomes a replacement. Outside your own transaction, a deadlock, a busy SQLite database, or MariaDB's snapshot conflict (error 1020, from MariaDB 11.6.2) restarts the write, up to five times; inside it, the error reaches you.
 
 | Situation | Result |
 | --- | --- |

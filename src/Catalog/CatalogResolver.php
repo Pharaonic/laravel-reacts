@@ -9,6 +9,7 @@ use Pharaonic\Laravel\Reacts\Contracts\ResolvesReactionGroup;
 use Pharaonic\Laravel\Reacts\Contracts\ResolvesReactionMode;
 use Pharaonic\Laravel\Reacts\Exceptions\InvalidReactionConfiguration;
 use Pharaonic\Laravel\Reacts\Exceptions\InvalidReactionType;
+use Pharaonic\Laravel\Reacts\Support\MessageTranslator;
 use Pharaonic\Laravel\Reacts\Support\Settings;
 use Pharaonic\Laravel\Reacts\ValueObjects\ReactionDefinition;
 
@@ -44,9 +45,9 @@ final class CatalogResolver
         $groups = self::config()['groups'];
 
         if (! isset($groups[$group])) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The reaction group %s of [%s] is not configured in pharaonic.reacts.groups.', Settings::describe($group), get_class($reactable)
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.unknown_group', [
+                'group' => Settings::describe($group), 'model' => get_class($reactable),
+            ]));
         }
 
         return $groups[$group];
@@ -83,16 +84,14 @@ final class CatalogResolver
     {
         if (ReactionDefinition::kindOf($key) === 'emoji') {
             if (! $catalog->freeForm) {
-                throw new InvalidReactionType(sprintf(
-                    'The [%s] reaction group does not allow free-form emoji, so %s cannot be used.', $catalog->group, $key
-                ));
+                throw new InvalidReactionType(MessageTranslator::get('exceptions.free_form_not_allowed', ['group' => $catalog->group, 'type' => $key]));
             }
 
             return ReactionDefinition::forEmoji($key);
         }
 
         if (! isset($catalog->definitions[$key])) {
-            throw new InvalidReactionType(sprintf('The reaction type [%s] is not selectable in the [%s] group.', $key, $catalog->group));
+            throw new InvalidReactionType(MessageTranslator::get('exceptions.not_selectable', ['type' => $key, 'group' => $catalog->group]));
         }
 
         return $catalog->definitions[$key];
@@ -115,16 +114,16 @@ final class CatalogResolver
         }
 
         if (! is_array($rawDefinitions) || ! is_array($rawGroups)) {
-            throw new InvalidReactionConfiguration('The pharaonic.reacts.definitions and pharaonic.reacts.groups settings must be arrays.');
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.catalog_not_arrays'));
         }
 
         $definitions = [];
 
         foreach ($rawDefinitions as $key => $definition) {
-            $key = self::key($key, 'The pharaonic.reacts.definitions key');
+            $key = self::key($key, 'definition_key', []);
 
             try {
-                $display = DefinitionNormalizer::definition($definition, sprintf('The pharaonic.reacts.definitions.%s definition', $key));
+                $display = DefinitionNormalizer::definition($definition, 'pharaonic.reacts.definitions.'.$key);
             } catch (InvalidReactionType $exception) {
                 throw new InvalidReactionConfiguration($exception->getMessage(), 0, $exception);
             }
@@ -135,14 +134,12 @@ final class CatalogResolver
         $groups = [];
 
         foreach ($rawGroups as $name => $settings) {
-            $name = self::key($name, 'The pharaonic.reacts.groups key');
+            $name = self::key($name, 'group_key', []);
             $groups[$name] = self::group($name, $settings, $rawGroups, $definitions);
         }
 
         if (! isset($groups[$defaultGroup])) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The pharaonic.reacts.default_group setting names [%s], which pharaonic.reacts.groups does not configure.', $defaultGroup
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.default_group_missing', ['group' => $defaultGroup]));
         }
 
         $resolved = [];
@@ -166,36 +163,36 @@ final class CatalogResolver
         $path = 'pharaonic.reacts.groups.'.$name;
 
         if (! is_array($settings)) {
-            throw new InvalidReactionConfiguration(sprintf('The %s setting must be an array.', $path));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.group_not_array', ['setting' => $path]));
         }
 
         $unknown = array_diff(array_map('strval', array_keys($settings)), self::GROUP_FIELDS);
 
         if ($unknown !== []) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The %s setting has unknown fields (%s); use %s.', $path, implode(', ', $unknown), implode(', ', self::GROUP_FIELDS)
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.group_unknown_fields', [
+                'setting' => $path, 'fields' => implode(', ', $unknown), 'allowed' => implode(', ', self::GROUP_FIELDS),
+            ]));
         }
 
         $extends = $settings['extends'] ?? null;
 
         if ($extends !== null && (! is_string($extends) || ! array_key_exists($extends, $rawGroups))) {
-            throw new InvalidReactionConfiguration(sprintf('The %s.extends setting names no configured group: %s.', $path, Settings::describe($extends)));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.group_extends', ['setting' => $path, 'value' => Settings::describe($extends)]));
         }
 
         $rawTypes = $settings['types'] ?? [];
 
         if (! is_array($rawTypes)) {
-            throw new InvalidReactionConfiguration(sprintf('The %s.types setting must be a list of type keys.', $path));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.group_types', ['setting' => $path]));
         }
 
         $types = [];
 
         foreach ($rawTypes as $key) {
-            $key = self::key($key, 'The '.$path.'.types entry');
+            $key = self::key($key, 'group_type_key', ['setting' => $path]);
 
             if (! isset($definitions[$key])) {
-                throw new InvalidReactionConfiguration(sprintf('The %s.types setting lists [%s], which pharaonic.reacts.definitions does not define.', $path, $key));
+                throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.group_undefined_type', ['setting' => $path, 'type' => $key]));
             }
 
             $types[] = $key;
@@ -204,7 +201,7 @@ final class CatalogResolver
         $freeForm = $settings['free_form'] ?? null;
 
         if ($freeForm !== null && ! is_bool($freeForm)) {
-            throw new InvalidReactionConfiguration(sprintf('The %s.free_form setting must be true, false, or null.', $path));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.group_free_form', ['setting' => $path]));
         }
 
         return ['extends' => $extends, 'types' => $types, 'free_form' => $freeForm];
@@ -220,9 +217,7 @@ final class CatalogResolver
     private static function resolve(string $name, array $groups, array $definitions, array $visiting): ResolvedCatalog
     {
         if (in_array($name, $visiting, true)) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The pharaonic.reacts.groups inheritance has a cycle: %s.', implode(' → ', array_merge($visiting, [$name]))
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.group_cycle', ['path' => implode(' → ', array_merge($visiting, [$name]))]));
         }
 
         $settings = $groups[$name];
@@ -239,13 +234,13 @@ final class CatalogResolver
     /**
      * @throws InvalidReactionConfiguration when the value is not a registered key
      */
-    private static function key(mixed $key, string $source): string
+    /**
+     * @param  array<string, string>  $replace
+     */
+    private static function key(mixed $key, string $message, array $replace): string
     {
         if (! is_string($key) || preg_match(Settings::KEY_PATTERN, $key) !== 1) {
-            throw new InvalidReactionConfiguration(sprintf(
-                '%s %s is not a valid type key: a lowercase letter followed by up to 63 letters, digits, "_" or "-".',
-                $source, Settings::describe($key)
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.'.$message, $replace + ['key' => Settings::describe($key)]));
         }
 
         return $key;

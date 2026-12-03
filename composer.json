@@ -26,9 +26,12 @@
   "require": {
     "php": ">=8.0 <8.1",
     "ext-mbstring": "*",
+    "illuminate/container": "^6.20",
     "illuminate/contracts": "^6.20",
     "illuminate/database": "^6.20",
-    "illuminate/support": "^6.20"
+    "illuminate/events": "^6.20",
+    "illuminate/support": "^6.20",
+    "illuminate/translation": "^6.20"
   },
   "require-dev": {
     "laravel/pint": "^1.5",

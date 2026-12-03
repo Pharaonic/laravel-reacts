@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Pharaonic\Laravel\Reacts\Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
@@ -81,7 +83,7 @@ class EventsTest extends TestCase
         });
     }
 
-    public function test_events_follow_the_write_own_transaction(): void
+    public function test_events_wait_for_the_outermost_commit(): void
     {
         $user = User::create();
         $post = Post::create();
@@ -90,12 +92,194 @@ class EventsTest extends TestCase
             $levels[] = DB::transactionLevel();
         });
 
-        DB::transaction(function () use ($user, $post) {
-            $user->react($post, 'like');
+        DB::transaction(function () use ($user, $post, &$levels) {
+            DB::transaction(function () use ($user, $post) {
+                $user->react($post, 'like');
+            });
+
+            $this->assertSame([], $levels, 'An inner commit must not dispatch.');
         });
         $user->react($post, 'love');
 
-        $this->assertSame([1, 0], $levels);
+        $this->assertSame([0, 0], $levels);
+    }
+
+    public function test_a_rolled_back_transaction_dispatches_nothing(): void
+    {
+        Event::fake(self::EVENTS);
+        $user = User::create();
+        $post = Post::create();
+
+        try {
+            DB::transaction(function () use ($user, $post) {
+                $user->react($post, 'like');
+                $user->toggleReaction($post, 'love');
+                $user->clearReactions($post);
+
+                throw new RuntimeException('roll back');
+            });
+        } catch (RuntimeException $exception) {
+            $this->assertSame('roll back', $exception->getMessage());
+        }
+
+        $this->assertSame(0, Reaction::query()->count());
+        Event::assertNotDispatched(ReactionCreated::class);
+        Event::assertNotDispatched(ReactionRemoved::class);
+    }
+
+    public function test_an_inner_commit_followed_by_an_outer_rollback_dispatches_nothing(): void
+    {
+        Event::fake(self::EVENTS);
+        $user = User::create();
+        $post = Post::create();
+
+        DB::beginTransaction();
+        DB::transaction(function () use ($user, $post) {
+            $user->react($post, 'like');
+        });
+        DB::rollBack();
+
+        $user->react($post, 'love');
+
+        $this->assertSame(['love'], $user->reactionsOn($post)->pluck('type_key')->all());
+        Event::assertDispatchedTimes(ReactionCreated::class, 1);
+        Event::assertDispatched(ReactionCreated::class, function (ReactionCreated $event) {
+            return $event->reaction->type_key === 'love';
+        });
+    }
+
+    public function test_a_rolled_back_savepoint_drops_only_its_own_events(): void
+    {
+        Event::fake(self::EVENTS);
+        $user = User::create();
+        $post = Post::create();
+
+        DB::transaction(function () use ($user, $post) {
+            $user->react($post, 'like');
+
+            try {
+                DB::transaction(function () use ($user, $post) {
+                    $user->react($post, 'love');
+
+                    throw new RuntimeException('roll back the savepoint');
+                });
+            } catch (RuntimeException $exception) {
+                $this->assertSame('roll back the savepoint', $exception->getMessage());
+            }
+        });
+
+        $this->assertSame(['like'], $user->reactionsOn($post)->pluck('type_key')->all());
+        Event::assertDispatchedTimes(ReactionCreated::class, 1);
+        Event::assertDispatched(ReactionCreated::class, function (ReactionCreated $event) {
+            return $event->reaction->type_key === 'like';
+        });
+    }
+
+    public function test_the_events_setting_turns_them_off(): void
+    {
+        config(['pharaonic.reacts.events' => false]);
+        Event::fake(self::EVENTS);
+        $user = User::create();
+        $post = Post::create();
+
+        $this->assertTrue($user->react($post, 'like'));
+        $this->assertTrue($user->unreact($post, 'like'));
+
+        Event::assertNotDispatched(ReactionCreated::class);
+        Event::assertNotDispatched(ReactionRemoved::class);
+    }
+
+    public function test_without_reaction_events_nests_and_restores(): void
+    {
+        Event::fake(self::EVENTS);
+        $user = User::create();
+        $post = Post::create();
+
+        $result = Reaction::withoutReactionEvents(function () use ($user, $post) {
+            Reaction::withoutReactionEvents(function () use ($user, $post) {
+                $user->react($post, 'like');
+            });
+            $user->react($post, 'love');
+
+            return 'done';
+        });
+
+        $this->assertSame('done', $result);
+        Event::assertNotDispatched(ReactionCreated::class);
+
+        try {
+            Reaction::withoutReactionEvents(function () {
+                throw new RuntimeException('inside the scope');
+            });
+        } catch (RuntimeException $exception) {
+            $this->assertSame('inside the scope', $exception->getMessage());
+        }
+
+        $user->react($post, 'laugh');
+        Event::assertDispatchedTimes(ReactionCreated::class, 1);
+        Event::assertNotDispatched(ReactionRemoved::class);
+    }
+
+    public function test_a_change_made_while_suppressed_stays_silent_when_it_commits_later(): void
+    {
+        Event::fake(self::EVENTS);
+        $user = User::create();
+        $post = Post::create();
+
+        DB::transaction(function () use ($user, $post) {
+            Reaction::withoutReactionEvents(function () use ($user, $post) {
+                $user->react($post, 'like');
+            });
+
+            $user->react($post, 'love');
+        });
+
+        Event::assertDispatchedTimes(ReactionCreated::class, 1);
+        Event::assertDispatched(ReactionCreated::class, function (ReactionCreated $event) {
+            return $event->reaction->type_key === 'love';
+        });
+    }
+
+    public function test_suppression_does_not_touch_other_events(): void
+    {
+        $user = User::create();
+        $post = Post::create();
+        $saved = 0;
+        Reaction::saved(function () use (&$saved) {
+            $saved++;
+        });
+
+        Reaction::withoutReactionEvents(function () use ($user, $post) {
+            $user->react($post, 'like');
+        });
+
+        $this->assertSame(1, $saved);
+    }
+
+    public function test_events_do_not_leak_between_consecutive_operations(): void
+    {
+        Event::fake(self::EVENTS);
+        $user = User::create();
+        $post = Post::create();
+
+        try {
+            DB::transaction(function () use ($user, $post) {
+                $user->react($post, 'like');
+
+                throw new RuntimeException('first operation fails');
+            });
+        } catch (RuntimeException $exception) {
+            $this->assertSame('first operation fails', $exception->getMessage());
+        }
+
+        DB::transaction(function () use ($user, $post) {
+            $user->react($post, 'love');
+        });
+
+        Event::assertDispatchedTimes(ReactionCreated::class, 1);
+        Event::assertDispatched(ReactionCreated::class, function (ReactionCreated $event) {
+            return $event->reaction->type_key === 'love';
+        });
     }
 
     public function test_a_failed_write_dispatches_nothing(): void
