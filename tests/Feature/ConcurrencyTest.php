@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Pharaonic\Laravel\Reacts\Models\Reaction;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\Post;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\SinglePost;
