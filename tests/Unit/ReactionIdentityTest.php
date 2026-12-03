@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Pharaonic\Laravel\Reacts\Tests\Unit;
 
 use Pharaonic\Laravel\Reacts\Exceptions\InvalidReactionType;
