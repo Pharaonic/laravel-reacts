@@ -9,7 +9,7 @@ use Pharaonic\Laravel\Reacts\Models\Reaction;
 
 /**
  * Dispatched once for each row unreact(), unreactBy(), toggleReaction() or
- * clearReactions() deletes, right after the write's own transaction commits. The
+ * clearReactions() deletes, once the outermost transaction commits (never after a rollback). The
  * reaction has exists = false. Cleanup on delete dispatches none.
  */
 final class ReactionRemoved

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Pharaonic\Laravel\Reacts\Tests\Feature;
 
 use Illuminate\Support\Facades\Route;
@@ -23,6 +25,7 @@ class ServiceProviderTest extends TestCase
         $this->assertSame('reactions', $config->get('pharaonic.reacts.table'));
         $this->assertNull($config->get('pharaonic.reacts.connection'));
         $this->assertSame('multiple', $config->get('pharaonic.reacts.mode'));
+        $this->assertTrue($config->get('pharaonic.reacts.events'));
         $this->assertSame('default', $config->get('pharaonic.reacts.default_group'));
         $this->assertSame(['default', 'posts', 'chat'], array_keys($config->get('pharaonic.reacts.groups')));
     }
@@ -35,6 +38,11 @@ class ServiceProviderTest extends TestCase
     public function test_the_migrations_are_published_to_database_migrations(): void
     {
         $this->assertPublished(__DIR__.'/../../database/migrations', $this->app->databasePath('migrations'), 'migrations');
+    }
+
+    public function test_the_translations_are_published_to_lang_vendor_reacts(): void
+    {
+        $this->assertPublished(__DIR__.'/../../resources/lang', $this->app->resourcePath('lang/vendor/reacts'), 'translations');
     }
 
     public function test_the_package_registers_no_routes(): void
