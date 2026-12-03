@@ -368,7 +368,7 @@ final class ReactionManager
      * retries a deadlock or a locked SQLite file; this also restarts the
      * transaction when MariaDB refuses a locking read because the row changed
      * after the transaction's snapshot (error 1020, innodb_snapshot_isolation,
-     * on by default from MariaDB 11.6.2), which Laravel 6 does not recognize.
+     * on by default from MariaDB 11.6.2), which Laravel 8 does not recognize.
      * Inside a caller's transaction the snapshot is the caller's, so the error
      * goes to the caller, like a deadlock.
      *
