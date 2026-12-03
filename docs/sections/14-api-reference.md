@@ -34,6 +34,7 @@ For the model that receives reactions.
 
 | Member | Description |
 | --- | --- |
+| `Reaction::withoutReactionEvents(callable $callback)` | Run the callback without the package's events; returns the callback's result. See [Events](#events). |
 | `reactor()`, `reactable()` | `MorphTo` relations. |
 | `scopeWhereReactor(Model)`, `scopeWhereReactable(Model)`, `scopeWhereType(string)` | Query scopes. |
 | `reactor_type`, `reactor_id`, `reactable_type`, `reactable_id` | The two models, ids as strings. |
@@ -69,4 +70,4 @@ For the model that receives reactions.
 | `InvalidReactionConfiguration` | `UnexpectedValueException` | A setting, `reactionGroup()` or `reactionMode()` is invalid. |
 | `InvalidArgumentException` | | A write got an unsaved model. |
 
-All package exceptions live in `Pharaonic\Laravel\Reacts\Exceptions`.
+All package exceptions live in `Pharaonic\Laravel\Reacts\Exceptions`. Their messages follow the application's locale (English and Arabic ship with the package; see [Configuration](#configuration)).
