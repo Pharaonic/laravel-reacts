@@ -38,7 +38,7 @@ final class ReactionViewBatch
         $id = self::idOf($reactable);
 
         if ($id === null || ! isset($this->views[$id])) {
-            throw new InvalidArgumentException(sprintf('The reactable [%s] was not in this ReactionView::forMany() batch.', get_class($reactable)));
+            throw new InvalidArgumentException(MessageTranslator::get('exceptions.not_in_batch', ['model' => get_class($reactable)]));
         }
 
         return $this->views[$id];
@@ -66,7 +66,7 @@ final class ReactionViewBatch
 
         foreach ($reactables as $reactable) {
             if (! $reactable instanceof Model) {
-                throw new InvalidArgumentException('ReactionView::forMany() takes Eloquent models; pass a paginator\'s getCollection().');
+                throw new InvalidArgumentException(MessageTranslator::get('exceptions.batch_needs_models'));
             }
 
             [$type, $key] = ReactionIdentity::endpoint($reactable, 'reactable');
@@ -162,7 +162,9 @@ final class ReactionViewBatch
         return [
             'kind' => $definition->kind(),
             'key' => $definition->key(),
-            'label' => $definition->label(),
+            'label' => $definition->kind() === 'registered'
+                ? (MessageTranslator::find('types.'.$definition->key()) ?? $definition->label())
+                : $definition->label(),
             'emoji' => $definition->emoji(),
             'icon' => $definition->icon(),
             'count' => $count,
