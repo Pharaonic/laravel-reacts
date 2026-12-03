@@ -38,21 +38,31 @@ final class Settings
      */
     public static function mode(): string
     {
-        return self::assertMode(self::get('mode', self::MODE_MULTIPLE), 'The pharaonic.reacts.mode setting');
+        return self::assertMode(self::get('mode', self::MODE_MULTIPLE), null);
     }
 
     /**
+     * @param  string|null  $method  the model method that returned the mode, or null for the setting
+     *
      * @throws InvalidReactionConfiguration when the value is not "single" or "multiple"
      */
-    public static function assertMode(mixed $mode, string $source): string
+    public static function assertMode(mixed $mode, ?string $method): string
     {
         if ($mode !== self::MODE_MULTIPLE && $mode !== self::MODE_SINGLE) {
-            throw new InvalidReactionConfiguration(sprintf(
-                '%s must be "multiple" or "single", not %s.', $source, self::describe($mode)
-            ));
+            throw new InvalidReactionConfiguration($method === null
+                ? MessageTranslator::get('exceptions.mode_setting', ['value' => self::describe($mode)])
+                : MessageTranslator::get('exceptions.mode_method', ['method' => $method, 'value' => self::describe($mode)]));
         }
 
         return $mode;
+    }
+
+    /**
+     * Whether the package dispatches its events: pharaonic.reacts.events.
+     */
+    public static function events(): bool
+    {
+        return self::bool('events', true);
     }
 
     public static function cleanupOnDelete(): bool
@@ -70,9 +80,7 @@ final class Settings
         $group = self::get('default_group', 'default');
 
         if (! is_string($group) || preg_match(self::KEY_PATTERN, $group) !== 1) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The pharaonic.reacts.default_group setting must be a group key, not %s.', self::describe($group)
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.default_group_invalid', ['value' => self::describe($group)]));
         }
 
         return $group;
@@ -99,9 +107,7 @@ final class Settings
         $value = self::get($key, $default);
 
         if (! is_bool($value)) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The pharaonic.reacts.%s setting must be true or false, not %s.', $key, self::describe($value)
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.boolean_setting', ['key' => $key, 'value' => self::describe($value)]));
         }
 
         return $value;

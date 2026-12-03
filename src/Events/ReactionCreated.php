@@ -9,7 +9,7 @@ use Pharaonic\Laravel\Reacts\Models\Reaction;
 
 /**
  * Dispatched once for each reaction react(), reactBy() or toggleReaction()
- * inserts without replacing another, right after the write's own transaction commits.
+ * inserts without replacing another, once the outermost transaction commits (never after a rollback).
  */
 final class ReactionCreated
 {
