@@ -44,10 +44,7 @@ final class ReactionIdentity
             $key = strtolower($type);
 
             if (preg_match(Settings::KEY_PATTERN, $key) !== 1) {
-                throw new InvalidReactionType(sprintf(
-                    'The reaction type %s is not a valid key: use a lowercase letter followed by up to 63 letters, digits, "_" or "-".',
-                    Settings::describe($type)
-                ));
+                throw new InvalidReactionType(MessageTranslator::get('exceptions.invalid_key', ['type' => Settings::describe($type)]));
             }
 
             return $key;
@@ -56,10 +53,9 @@ final class ReactionIdentity
         $emoji = EmojiValidator::canonicalize($type);
 
         if ($emoji === null) {
-            throw new InvalidReactionType(sprintf(
-                'The reaction type %s is neither a registered key nor exactly one emoji.',
-                mb_check_encoding($type, 'UTF-8') ? Settings::describe($type) : 'with invalid UTF-8'
-            ));
+            throw new InvalidReactionType(MessageTranslator::get('exceptions.invalid_type', [
+                'type' => mb_check_encoding($type, 'UTF-8') ? Settings::describe($type) : MessageTranslator::get('exceptions.invalid_utf8'),
+            ]));
         }
 
         return $emoji;
@@ -75,35 +71,38 @@ final class ReactionIdentity
     public static function endpoint(Model $model, string $side): array
     {
         if (! $model->exists) {
-            throw new InvalidArgumentException(sprintf(
-                'The %s [%s] is not saved: save it before it reacts or is reacted to.', $side, get_class($model)
-            ));
+            throw new InvalidArgumentException(MessageTranslator::get('exceptions.unsaved_model', ['side' => self::side($side), 'model' => get_class($model)]));
         }
 
         $key = self::key($model);
 
         if ($key === null) {
-            throw new InvalidArgumentException(sprintf('The %s [%s] has no usable primary key.', $side, get_class($model)));
+            throw new InvalidArgumentException(MessageTranslator::get('exceptions.no_primary_key', ['side' => self::side($side), 'model' => get_class($model)]));
         }
 
         if (mb_strlen($key) > self::KEY_LENGTH) {
-            throw new InvalidArgumentException(sprintf(
-                'The key of the %s [%s] is %d characters long; the reactions table stores keys of up to %d characters.',
-                $side, get_class($model), mb_strlen($key), self::KEY_LENGTH
-            ));
+            throw new InvalidArgumentException(MessageTranslator::get('exceptions.key_too_long', [
+                'side' => self::side($side), 'model' => get_class($model), 'length' => mb_strlen($key), 'maximum' => self::KEY_LENGTH,
+            ]));
         }
 
         $type = $model->getMorphClass();
 
         if (mb_strlen($type) > self::TYPE_LENGTH) {
-            throw new InvalidArgumentException(sprintf(
-                'The morph type of the %s [%s] is %d characters long; the reactions table stores up to %d. '
-                .'Register a shorter alias with Relation::morphMap().',
-                $side, get_class($model), mb_strlen($type), self::TYPE_LENGTH
-            ));
+            throw new InvalidArgumentException(MessageTranslator::get('exceptions.morph_type_too_long', [
+                'side' => self::side($side), 'model' => get_class($model), 'length' => mb_strlen($type), 'maximum' => self::TYPE_LENGTH,
+            ]));
         }
 
         return [$type, $key];
+    }
+
+    /**
+     * The translated name of a side ("reactor" or "reactable") for a message.
+     */
+    private static function side(string $side): string
+    {
+        return $side === 'reactor' || $side === 'reactable' ? MessageTranslator::get('exceptions.side_'.$side) : $side;
     }
 
     /**

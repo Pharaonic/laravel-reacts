@@ -7,6 +7,7 @@ namespace Pharaonic\Laravel\Reacts\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Pharaonic\Laravel\Reacts\Support\EventSwitch;
 use Pharaonic\Laravel\Reacts\Support\ReactionManager;
 use Pharaonic\Laravel\Reacts\Support\ReactionModelResolver;
 
@@ -48,6 +49,23 @@ class Reaction extends Model
     public function getConnectionName()
     {
         return parent::getConnectionName() ?? ReactionModelResolver::connection();
+    }
+
+    /**
+     * Run the callback without dispatching the package's reaction events for
+     * the changes it makes, even when their transaction commits after the
+     * callback returned. Scopes nest, and the previous state comes back when
+     * the callback throws. Laravel's own events and other packages' events
+     * are not affected.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public static function withoutReactionEvents(callable $callback): mixed
+    {
+        return EventSwitch::suppress($callback);
     }
 
     /**

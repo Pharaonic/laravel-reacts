@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pharaonic\Laravel\Reacts\Catalog;
 
 use Pharaonic\Laravel\Reacts\Exceptions\InvalidReactionType;
+use Pharaonic\Laravel\Reacts\Support\MessageTranslator;
 use Pharaonic\Laravel\Reacts\Support\Settings;
 use Throwable;
 
@@ -34,13 +35,15 @@ final class DefinitionNormalizer
     public static function definition(mixed $definition, string $source): array
     {
         if (! is_array($definition)) {
-            throw new InvalidReactionType(sprintf('%s must be an array, not %s.', $source, Settings::describe($definition)));
+            throw new InvalidReactionType(MessageTranslator::get('exceptions.definition_not_array', ['source' => $source, 'value' => Settings::describe($definition)]));
         }
 
         $unknown = array_diff(array_map('strval', array_keys($definition)), self::FIELDS);
 
         if ($unknown !== []) {
-            throw new InvalidReactionType(sprintf('%s has unknown fields (%s); use %s.', $source, implode(', ', $unknown), implode(', ', self::FIELDS)));
+            throw new InvalidReactionType(MessageTranslator::get('exceptions.definition_unknown_fields', [
+                'source' => $source, 'fields' => implode(', ', $unknown), 'allowed' => implode(', ', self::FIELDS),
+            ]));
         }
 
         return [
@@ -55,9 +58,9 @@ final class DefinitionNormalizer
     {
         if (! is_string($label) || ! mb_check_encoding($label, 'UTF-8') || trim($label) === ''
             || mb_strlen($label) > self::LABEL_LENGTH || preg_match('/[\x00-\x1F\x7F]/', $label) === 1) {
-            throw new InvalidReactionType(sprintf(
-                '%s needs a label of 1 to %d characters without control characters, not %s.', $source, self::LABEL_LENGTH, Settings::describe($label)
-            ));
+            throw new InvalidReactionType(MessageTranslator::get('exceptions.definition_label', [
+                'source' => $source, 'maximum' => self::LABEL_LENGTH, 'value' => Settings::describe($label),
+            ]));
         }
 
         return $label;
@@ -81,7 +84,7 @@ final class DefinitionNormalizer
         }
 
         if ($canonical === null) {
-            throw new InvalidReactionType(sprintf('%s emoji must be null or exactly one emoji, not %s.', $source, Settings::describe($emoji)));
+            throw new InvalidReactionType(MessageTranslator::get('exceptions.definition_emoji', ['source' => $source, 'value' => Settings::describe($emoji)]));
         }
 
         return $canonical;
@@ -94,9 +97,9 @@ final class DefinitionNormalizer
         }
 
         if (! is_string($icon) || $icon === '' || strlen($icon) > self::ICON_LENGTH || ! self::isSafeReference($icon)) {
-            throw new InvalidReactionType(sprintf(
-                '%s icon must be null, a relative path, or an https URL of up to %d characters, not %s.', $source, self::ICON_LENGTH, Settings::describe($icon)
-            ));
+            throw new InvalidReactionType(MessageTranslator::get('exceptions.definition_icon', [
+                'source' => $source, 'maximum' => self::ICON_LENGTH, 'value' => Settings::describe($icon),
+            ]));
         }
 
         return $icon;
@@ -108,7 +111,7 @@ final class DefinitionNormalizer
     private static function meta(mixed $meta, string $source): array
     {
         if (! is_array($meta) || ($meta !== [] && array_keys($meta) === range(0, count($meta) - 1))) {
-            throw new InvalidReactionType(sprintf('%s meta must be an array with string keys, not %s.', $source, Settings::describe($meta)));
+            throw new InvalidReactionType(MessageTranslator::get('exceptions.definition_meta', ['source' => $source, 'value' => Settings::describe($meta)]));
         }
 
         $object = [];
@@ -120,7 +123,7 @@ final class DefinitionNormalizer
         try {
             json_encode($object, JSON_THROW_ON_ERROR);
         } catch (Throwable $exception) {
-            throw new InvalidReactionType(sprintf('%s meta cannot be encoded as JSON: %s', $source, $exception->getMessage()), 0, $exception);
+            throw new InvalidReactionType(MessageTranslator::get('exceptions.definition_meta_json', ['source' => $source, 'error' => $exception->getMessage()]), 0, $exception);
         }
 
         return $object;
