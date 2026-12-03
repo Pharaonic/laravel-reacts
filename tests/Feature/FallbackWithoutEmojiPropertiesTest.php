@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Pharaonic\Laravel\Reacts\Catalog\EmojiValidator;
 use Pharaonic\Laravel\Reacts\Exceptions\InvalidReactionConfiguration;
 use Pharaonic\Laravel\Reacts\Support\ReactionView;
