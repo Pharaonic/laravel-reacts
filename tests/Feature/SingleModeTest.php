@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Pharaonic\Laravel\Reacts\Models\Reaction;
 use Pharaonic\Laravel\Reacts\Support\ReactionIdentity;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\Bot;
