@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here.
 
+## 13.2.0 - 2026-12-04
+
+### Added
+
+- Supports PHP 8.6.
+- Laravel Boost resources: a `resources/boost/guidelines/core.blade.php` guideline and a `reacts-development` skill, installed into your coding agent by `php artisan boost:install` with Boost 2. The docs have an AI Ready section.
+
+### Fixed
+
+- In single mode, replacing a reaction with a custom reaction model that sets `CREATED_AT` or `UPDATED_AT` to `null` failed with a database error; the replacement now skips the missing column. This also makes static analysis pass on PHP 8.5 with the lowest dependencies.
+- In an application's tests that use `RefreshDatabase`, the reaction events waited for the transaction it opens around each test, which never commits, so `Event::fake()` never saw them. That transaction no longer counts: the events are dispatched as if it were not there.
+- The configuration file's Groups comment said a group could restyle its types with `overrides` and hide them with `except`. A group accepts neither key and rejects both as unknown fields; the comment now describes only `types`, `extends` and `free_form`.
+- A write gave Laravel's `transaction()` its own retry count, so Laravel restarted a deadlock at once, without the pause the package waits before restarting a snapshot conflict, and recognized deadlocks from the error message. The package now restarts a write itself, within one budget of five runs, on a deadlock, a locked SQLite file, or MariaDB's snapshot conflict (error 1020), recognized from the driver's error code only, and waits a short randomized pause before each restart. Inside your own transaction these errors still reach you.
+
 ## 13.1.0 - 2026-12-04
 
 ### Added
