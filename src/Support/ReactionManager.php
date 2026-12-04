@@ -6,6 +6,8 @@ namespace Pharaonic\Laravel\Reacts\Support;
 
 use Closure;
 use Illuminate\Container\Container;
+use Illuminate\Database\Connection;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -35,10 +37,10 @@ use RuntimeException;
  * transaction, locks the pair's rows, and when a concurrent request inserts
  * first, reads the pair again and decides anew. Outside a caller's
  * transaction a deadlock, a locked SQLite file, or MariaDB's snapshot
- * conflict (error 1020) restarts the transaction, up to ATTEMPTS times;
- * inside one, the error goes to the caller. Events are dispatched once the
- * outermost transaction on the reactions connection commits, and dropped
- * when it rolls back.
+ * conflict (error 1020) restarts the transaction, within ATTEMPTS runs in
+ * all; inside one, the error goes to the caller. Events are dispatched once
+ * the outermost transaction on the reactions connection commits, and
+ * dropped when it rolls back.
  *
  * @internal
  */
@@ -366,13 +368,17 @@ final class ReactionManager
     }
 
     /**
-     * Run the callback in a transaction on the reactions connection. Laravel
-     * retries a deadlock or a locked SQLite file; this also restarts the
-     * transaction when MariaDB refuses a locking read because the row changed
+     * Run the callback in a transaction on the reactions connection, and run
+     * it again when the database rolled the transaction back to break a
+     * deadlock, when MariaDB refused a locking read because the row changed
      * after the transaction's snapshot (error 1020, innodb_snapshot_isolation,
-     * on by default from MariaDB 11.6.2), which Laravel 10 does not recognize.
-     * Inside a caller's transaction the snapshot is the caller's, so the error
-     * goes to the caller, like a deadlock.
+     * on by default from MariaDB 11.6.2), or when SQLite stayed busy past its
+     * timeout. The callback runs ATTEMPTS times at most, and every run after
+     * the first waits a short, growing, jittered pause, so racing writers stop
+     * colliding. Laravel gets no attempts of its own, so it never runs the
+     * callback again itself. Inside a caller's transaction the database rolled
+     * the caller's work back too, so the error goes to the caller (Laravel
+     * raises a deadlock there as a DeadlockException).
      *
      * @template T
      *
@@ -382,19 +388,60 @@ final class ReactionManager
     private static function transaction(Closure $callback): mixed
     {
         $connection = ReactionModelResolver::reaction()->getConnection();
+        $runs = 0;
 
-        for ($attempt = 1; ; $attempt++) {
+        while (true) {
+            if ($runs > 0) {
+                usleep(random_int(5000, 20000) * $runs);
+            }
+
+            $runs++;
+
             try {
-                return $connection->transaction($callback, self::ATTEMPTS);
-            } catch (QueryException $exception) {
-                if (! self::isSnapshotConflict($exception) || $connection->transactionLevel() > 0 || $attempt >= self::ATTEMPTS) {
+                return $connection->transaction($callback);
+            } catch (QueryException|DeadlockException $exception) {
+                if ($runs >= self::ATTEMPTS || $connection->transactionLevel() > 0 || ! self::isRetryable($exception, $connection)) {
                     throw $exception;
                 }
-
-                // A short, growing, jittered pause, so racing writers stop colliding.
-                usleep(random_int(5000, 20000) * $attempt);
             }
         }
+    }
+
+    /**
+     * Whether a failed transaction can run again: a deadlock, a snapshot
+     * conflict, or a busy SQLite database. Laravel wraps one raised inside a
+     * savepoint (the insert's) in a DeadlockException; the database error it
+     * wraps decides.
+     */
+    private static function isRetryable(QueryException|DeadlockException $exception, Connection $connection): bool
+    {
+        $query = $exception instanceof QueryException ? $exception : $exception->getPrevious();
+
+        if (! $query instanceof QueryException) {
+            return false;
+        }
+
+        if (self::isDeadlock($query) || self::isSnapshotConflict($query)) {
+            return true;
+        }
+
+        // SQLITE_BUSY (5) and SQLITE_LOCKED (6): the database file stayed locked.
+        [$sqlState, $driverCode] = self::driverError($query);
+
+        return $connection->getDriverName() === 'sqlite' && $sqlState === 'HY000' && in_array($driverCode, [5, 6], true);
+    }
+
+    /**
+     * Whether the database rolled the transaction back to break a deadlock.
+     * Only the driver's error is read, like every classification here.
+     */
+    public static function isDeadlock(QueryException $exception): bool
+    {
+        [$sqlState, $driverCode] = self::driverError($exception);
+
+        // MySQL and MariaDB report ER_LOCK_DEADLOCK (1213) as 40001, like SQL
+        // Server's deadlock victim; PostgreSQL uses 40P01 for deadlock_detected.
+        return in_array($sqlState, ['40001', '40P01'], true) || $driverCode === 1213 || $driverCode === '1213';
     }
 
     /**
