@@ -9,6 +9,7 @@ All notable changes to this project are documented here.
 - In single mode, replacing a reaction with a custom reaction model that sets `CREATED_AT` or `UPDATED_AT` to `null` failed with a database error; the replacement now skips the missing column.
 - In an application's tests that use `RefreshDatabase`, the reaction events waited for the transaction it opens around each test, which never commits, so `Event::fake()` never saw them. That transaction no longer counts: the events are dispatched as if it were not there.
 - The publish-tag tests compare paths with forward slashes, so they pass on Windows.
+- The configuration file's Groups comment said a group could restyle its types with `overrides` and hide them with `except`. A group accepts neither key and rejects both as unknown fields; the comment now describes only `types`, `extends` and `free_form`.
 
 ## 6.1.0 - 2026-12-04
 
