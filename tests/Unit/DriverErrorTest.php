@@ -54,18 +54,34 @@ test('only snapshot conflicts are recognized', function (string $sqlState, ?int 
     'sqlite locked' => ['HY000', 5, 'database is locked', false],
 ]);
 
+test('only deadlocks are recognized', function (string $sqlState, ?int $driverCode, string $message, bool $deadlock) {
+    $this->assertSame($deadlock, ReactionManager::isDeadlock(driverQueryException($sqlState, $driverCode, $message)));
+})->with([
+    'mysql deadlock' => ['40001', 1213, 'Deadlock found when trying to get lock', true],
+    'deadlock code with another sqlstate' => ['HY000', 1213, 'Deadlock found when trying to get lock', true],
+    'pgsql deadlock detected' => ['40P01', 7, 'ERROR:  deadlock detected', true],
+    'pgsql serialization failure' => ['40001', 7, 'ERROR:  could not serialize access', true],
+    'sqlsrv deadlock victim' => ['40001', 1205, 'Transaction was deadlocked on lock resources', true],
+    'mariadb snapshot conflict' => ['HY000', 1020, "Record has changed since last read in table 'reactions'", false],
+    'mysql lock wait timeout' => ['HY000', 1205, 'Lock wait timeout exceeded', false],
+    'mysql duplicate entry' => ['23000', 1062, "Duplicate entry 'x' for key 'reactions_identity_unique'", false],
+    'sqlite locked' => ['HY000', 5, 'database is locked', false],
+]);
+
 test('bindings never change the classification', function () {
     // Laravel appends the statement with its bindings to the message.
     $exception = driverQueryException('23000', 1048, "Column 'reactor_id' cannot be null", [
         'UNIQUE constraint failed: reactions.identity_hash',
         "Duplicate entry 'x' for key 'reactions_identity_unique'",
         "Record has changed since last read in table 'reactions'",
+        'Deadlock found when trying to get lock',
     ]);
 
     $this->assertStringContainsString('UNIQUE constraint failed', $exception->getMessage());
     $this->assertStringContainsString('Record has changed since last read', $exception->getMessage());
     $this->assertFalse(ReactionManager::isUniqueViolation($exception));
     $this->assertFalse(ReactionManager::isSnapshotConflict($exception));
+    $this->assertFalse(ReactionManager::isDeadlock($exception));
 });
 
 test('the driver text is read from the pdo message without error info', function () {
