@@ -68,11 +68,12 @@ return [
     | Groups
     |--------------------------------------------------------------------------
     |
-    | The type lists reactables use. A group may extend another (it gets the
-    | parent's types first), add types, restyle them with overrides, and hide
-    | them with except, which nothing can bring back. free_form: true accepts
-    | one emoji of the reactor's choice ("🚀"), stored in the reactions table
-    | like any other reaction; null takes the nearest parent's setting.
+    | The type lists reactables use. A group takes three keys, and rejects
+    | any other: types, the definitions it offers; extends, another group
+    | whose types it offers first, then its own; and free_form. free_form:
+    | true accepts one emoji of the reactor's choice ("🚀"), stored in the
+    | reactions table like any other reaction; null takes the nearest
+    | parent's setting.
     |
     | default_group is the group of a reactable without reactionGroup().
     |
