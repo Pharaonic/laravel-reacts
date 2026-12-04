@@ -23,4 +23,7 @@ items:
   - icon: shield-check
     title: Policy and Events
     text: 'A replaceable `ReactionPolicy` decides who may react, and `ReactionCreated`, `ReactionReplaced` and `ReactionRemoved` report every change.'
+  - icon: bot
+    title: AI Ready
+    text: "Ships a Laravel Boost guideline, installed by `php artisan boost:install`, so Claude Code, Cursor, Codex or Copilot know the package; the `reacts-development` skill is a Boost 2 addition."
 ---

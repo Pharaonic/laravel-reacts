@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## 10.2.0 - Unreleased
 
+### Added
+
+- Laravel Boost resources: a `resources/boost/guidelines/core.blade.php` guideline, installed by `php artisan boost:install` with Boost 1 on Laravel 10.49 and later, and a `reacts-development` skill, a Boost 2 addition that Laravel 10 does not install. The docs have an AI Ready section.
+
 ### Fixed
 
 - In an application's tests that use `RefreshDatabase`, the reaction events waited for the transaction it opens around each test, which never commits, so `Event::fake()` never saw them. That transaction no longer counts: the events are dispatched as if it were not there.
