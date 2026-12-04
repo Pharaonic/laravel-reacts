@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Pharaonic\Laravel\Reacts\Support\MessageTranslator;
 use Pharaonic\Laravel\Reacts\Support\ReactionModelResolver;
 
 /**
@@ -28,11 +31,7 @@ class CreatePharaonicReactionsTable extends Migration
         $schema = Schema::connection($model->getConnectionName());
 
         if ($schema->hasTable($name)) {
-            throw new RuntimeException(sprintf(
-                'The [%s] table already exists, so pharaonic/laravel-reacts cannot create it. '
-                .'Set pharaonic.reacts.table to another name, or move the existing table out of the way.',
-                $name
-            ));
+            throw new RuntimeException(MessageTranslator::get('exceptions.table_exists', ['table' => $name]));
         }
 
         $schema->create($name, function (Blueprint $table) use ($name, $connection) {

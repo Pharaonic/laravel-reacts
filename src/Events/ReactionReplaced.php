@@ -9,8 +9,8 @@ use Pharaonic\Laravel\Reacts\Models\Reaction;
 
 /**
  * Dispatched once when, in single mode, react(), reactBy() or toggleReaction()
- * replaces the pair's reaction with another type, right after the write's
- * own transaction commits. No ReactionCreated or ReactionRemoved accompanies it.
+ * replaces the pair's reaction with another type, once the
+ * outermost transaction commits (never after a rollback). No ReactionCreated or ReactionRemoved accompanies it.
  *
  * $previous holds the removed rows (exists = false): one in the normal case,
  * several when the pair still had rows from multiple mode.

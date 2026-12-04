@@ -7,7 +7,7 @@ Install the package with Composer and create its table.
 - PHP 8.0
 - Laravel 7
 - MySQL, MariaDB, PostgreSQL or SQLite
-- PCRE2 10.40 or later for free-form emoji (PHP's bundled PCRE on most current builds)
+- PCRE2 10.40 or later for free-form emoji. PHP 8.0 builds that bundle PCRE (Windows, the official Docker images) ship 10.35, so free-form emoji are refused there; builds linked to the system PCRE (Debian and Ubuntu packages) have it. Registered types work everywhere.
 
 ### Composer Installation
 
@@ -36,6 +36,14 @@ The published file keeps the package's file name, `2026_11_13_000001_create_phar
 :::warning Existing reactions table
 The migration stops with an error when the table already exists. Set `pharaonic.reacts.table` to another name before migrating, or move that table out of the way first.
 :::
+
+### Publish Translations
+
+The package ships English and Arabic messages and labels. To change them, publish them to `resources/lang/vendor/reacts` (see [Configuration](#configuration)):
+
+```bash title="Terminal" no-line-numbers
+php artisan vendor:publish --tag=reacts-translations
+```
 
 ### Publish Configuration
 
