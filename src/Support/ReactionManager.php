@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pharaonic\Laravel\Reacts\Support;
 
+use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Event;
+use PDOException;
 use Pharaonic\Laravel\Reacts\Catalog\CatalogResolver;
 use Pharaonic\Laravel\Reacts\Contracts\ReactionPolicy;
 use Pharaonic\Laravel\Reacts\Events\ReactionCreated;
@@ -32,9 +34,11 @@ use RuntimeException;
  * single-mode rows) is unique per reactor and reactable. A write runs in a
  * transaction, locks the pair's rows, and when a concurrent request inserts
  * first, reads the pair again and decides anew. Outside a caller's
- * transaction Laravel retries a deadlock or a locked SQLite file up to
- * ATTEMPTS times; inside one, the error goes to the caller. Events are
- * dispatched right after the write's own transaction commits.
+ * transaction a deadlock, a locked SQLite file, or MariaDB's snapshot
+ * conflict (error 1020) restarts the transaction, up to ATTEMPTS times;
+ * inside one, the error goes to the caller. Events are dispatched once the
+ * outermost transaction on the reactions connection commits, and dropped
+ * when it rolls back.
  *
  * @internal
  */
@@ -75,7 +79,7 @@ final class ReactionManager
             return false;
         }
 
-        Event::dispatch(new ReactionRemoved($reaction, $reactor, $reactable));
+        self::dispatch([new ReactionRemoved($reaction, $reactor, $reactable)]);
 
         return true;
     }
@@ -87,18 +91,20 @@ final class ReactionManager
     {
         $ends = self::ends($reactor, $reactable);
         $pair = ReactionIdentity::pairHash($ends[0], $ends[1]);
-        $connection = ReactionModelResolver::reaction()->getConnection();
-
         /** @var list<Reaction> $removed */
-        $removed = $connection->transaction(function () use ($pair) {
+        $removed = self::transaction(function () use ($pair) {
             self::lockForWriting();
 
             return self::delete(self::rows($pair));
-        }, self::ATTEMPTS);
+        });
+
+        $events = [];
 
         foreach ($removed as $reaction) {
-            Event::dispatch(new ReactionRemoved($reaction, $reactor, $reactable));
+            $events[] = new ReactionRemoved($reaction, $reactor, $reactable);
         }
+
+        self::dispatch($events);
 
         return count($removed);
     }
@@ -271,10 +277,8 @@ final class ReactionManager
         // adds one, so a type the catalog no longer offers can be toggled off.
         $definition = $toggle ? null : CatalogResolver::definitionFor($catalog, $key);
 
-        $connection = ReactionModelResolver::reaction()->getConnection();
-
         /** @var array{0: bool, 1: bool, 2: object|null} $result the type's state, whether anything changed, the event */
-        $result = $connection->transaction(function () use ($reactor, $reactable, $ends, $key, $identity, $pair, $mode, $single, $catalog, $toggle, $definition) {
+        $result = self::transaction(function () use ($reactor, $reactable, $ends, $key, $identity, $pair, $mode, $single, $catalog, $toggle, $definition) {
             $authorized = false;
             self::lockForWriting();
 
@@ -349,18 +353,88 @@ final class ReactionManager
                 }
             }
 
-            throw new RuntimeException(sprintf(
-                'The reactions of this pair kept changing while they were written, %d times in a row. Try again.', self::ATTEMPTS
-            ));
-        }, self::ATTEMPTS);
+            throw new RuntimeException(MessageTranslator::get('exceptions.kept_changing', ['attempts' => self::ATTEMPTS]));
+        });
 
         [$state, $changed, $event] = $result;
 
         if ($event !== null) {
-            Event::dispatch($event);
+            self::dispatch([$event]);
         }
 
         return $toggle ? $state : $changed;
+    }
+
+    /**
+     * Run the callback in a transaction on the reactions connection. Laravel
+     * retries a deadlock or a locked SQLite file; this also restarts the
+     * transaction when MariaDB refuses a locking read because the row changed
+     * after the transaction's snapshot (error 1020, innodb_snapshot_isolation,
+     * on by default from MariaDB 11.6.2), which Laravel 9 does not recognize.
+     * Inside a caller's transaction the snapshot is the caller's, so the error
+     * goes to the caller, like a deadlock.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    private static function transaction(Closure $callback): mixed
+    {
+        $connection = ReactionModelResolver::reaction()->getConnection();
+
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $connection->transaction($callback, self::ATTEMPTS);
+            } catch (QueryException $exception) {
+                if (! self::isSnapshotConflict($exception) || $connection->transactionLevel() > 0 || $attempt >= self::ATTEMPTS) {
+                    throw $exception;
+                }
+
+                // A short, growing, jittered pause, so racing writers stop colliding.
+                usleep(random_int(5000, 20000) * $attempt);
+            }
+        }
+    }
+
+    /**
+     * Whether MariaDB refused a read because the row changed after the
+     * transaction's snapshot (ER_CHECKREAD). Only the driver's error is read:
+     * the exception's message carries the bindings, so a value a user sent
+     * could otherwise make another error look like this one.
+     */
+    public static function isSnapshotConflict(QueryException $exception): bool
+    {
+        [, $driverCode] = self::driverError($exception);
+
+        return $driverCode === 1020 || $driverCode === '1020';
+    }
+
+    /**
+     * Dispatch the events once the outermost transaction on the reactions
+     * connection commits (now when none is open), or never when it rolls back.
+     * Whether they are dispatched at all is decided now, so a change made while
+     * events are off stays silent when its transaction commits later.
+     *
+     * @param  list<object>  $events
+     */
+    private static function dispatch(array $events): void
+    {
+        if ($events === [] || ! EventSwitch::enabled()) {
+            return;
+        }
+
+        $transactions = Container::getInstance()->make(Transactions::class);
+
+        if (! $transactions instanceof Transactions) {
+            return;
+        }
+
+        $transactions->afterCommit(ReactionModelResolver::reaction()->getConnection(), function () use ($events): void {
+            foreach ($events as $event) {
+                Event::dispatch($event);
+            }
+        });
     }
 
     /**
@@ -444,27 +518,55 @@ final class ReactionManager
         }
 
         if (! $saved) {
-            throw new RuntimeException('A model event cancelled saving the reaction, so it was not created.');
+            throw new RuntimeException(MessageTranslator::get('exceptions.save_cancelled'));
         }
 
         return $reaction;
     }
 
     /**
-     * Whether the database refused a row because of a unique index.
+     * Whether the database refused a row because of a unique index. Only the
+     * driver's error is read: the exception's message carries the bindings,
+     * so a value a user sent could otherwise make another error look like this one.
      */
-    private static function isUniqueViolation(QueryException $exception): bool
+    public static function isUniqueViolation(QueryException $exception): bool
+    {
+        [$sqlState, $driverCode, $driverMessage] = self::driverError($exception);
+
+        return match ($sqlState) {
+            // PostgreSQL: unique_violation.
+            '23505' => true,
+            // MySQL and MariaDB: ER_DUP_ENTRY, ER_DUP_ENTRY_WITH_KEY_NAME.
+            // SQL Server: duplicate key in a unique index or constraint.
+            // SQLite: SQLITE_CONSTRAINT (19, or SQLITE_CONSTRAINT_UNIQUE 2067 with
+            // extended codes), which covers every constraint, so its own text decides.
+            '23000' => in_array($driverCode, [1062, 1586, 2601, 2627], true)
+                || (in_array($driverCode, [19, 2067], true) && str_starts_with($driverMessage, 'UNIQUE constraint failed: ')),
+            default => false,
+        };
+    }
+
+    /**
+     * The driver's SQLSTATE, error code and text, never the exception's
+     * message, which Laravel extends with the statement and its bindings.
+     *
+     * @return array{0: string, 1: int|string|null, 2: string}
+     */
+    private static function driverError(QueryException $exception): array
     {
         $errorInfo = is_array($exception->errorInfo) ? $exception->errorInfo : [];
         $sqlState = isset($errorInfo[0]) && is_string($errorInfo[0]) ? $errorInfo[0] : (string) $exception->getCode();
+        $driverCode = isset($errorInfo[1]) && (is_int($errorInfo[1]) || is_string($errorInfo[1])) ? $errorInfo[1] : null;
 
-        // PostgreSQL: unique_violation. MySQL and MariaDB: ER_DUP_ENTRY.
-        if ($sqlState === '23505' || in_array($errorInfo[1] ?? null, [1062, 1586], true)) {
-            return true;
+        if (isset($errorInfo[2]) && is_string($errorInfo[2])) {
+            return [$sqlState, $driverCode, $errorInfo[2]];
         }
 
-        // SQLite reports every constraint failure as code 19.
-        return str_contains($exception->getMessage(), 'UNIQUE constraint failed');
+        // No errorInfo: the driver's message, without PDO's "SQLSTATE[...]: ...: code " prefix.
+        $previous = $exception->getPrevious();
+        $message = $previous instanceof PDOException ? $previous->getMessage() : '';
+
+        return [$sqlState, $driverCode, (string) preg_replace('/\\ASQLSTATE\\[\\w+\\]: [^:]*: (?:\\d+ )?/', '', $message)];
     }
 
     /**
@@ -542,19 +644,17 @@ final class ReactionManager
         $class = Settings::get('policy', DefaultReactionPolicy::class);
 
         if (! is_string($class) || ! is_a($class, ReactionPolicy::class, true)) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The pharaonic.reacts.policy setting must name a class implementing %s, not %s.',
-                ReactionPolicy::class, Settings::describe($class)
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.policy_setting', [
+                'contract' => ReactionPolicy::class, 'value' => Settings::describe($class),
+            ]));
         }
 
         $policy = self::resolve($class);
 
         if (! $policy instanceof ReactionPolicy || ! $policy->allows($reactor, $reactable, $definition, $context)) {
-            throw new ReactionNotAllowed(sprintf(
-                'The reaction policy does not allow [%s] to react with [%s] to [%s].',
-                get_class($reactor), $definition->key(), get_class($reactable)
-            ));
+            throw new ReactionNotAllowed(MessageTranslator::get('exceptions.not_allowed', [
+                'reactor' => get_class($reactor), 'type' => $definition->key(), 'reactable' => get_class($reactable),
+            ]));
         }
     }
 
