@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Pharaonic\Laravel\Reacts\Tests\RefreshDatabaseTestCase;
 use Pharaonic\Laravel\Reacts\Tests\TestCase;
 
 uses(TestCase::class)->in('Feature', 'Unit');
+uses(RefreshDatabaseTestCase::class)->in('RefreshDatabase');
 
 /**
  * The package migration, as Laravel records it.
