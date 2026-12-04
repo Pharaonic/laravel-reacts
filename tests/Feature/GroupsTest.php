@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Eloquent\Model;
 use Pharaonic\Laravel\Reacts\Exceptions\InvalidReactionType;
 use Pharaonic\Laravel\Reacts\Support\ReactionView;

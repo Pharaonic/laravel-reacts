@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Pharaonic\Laravel\Reacts\Exceptions\InvalidReactionConfiguration;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\InvalidModePost;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\Post;

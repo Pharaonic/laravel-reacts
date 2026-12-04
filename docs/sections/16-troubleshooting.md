@@ -10,7 +10,7 @@ The group has no `'free_form' => true`, and none of the groups it extends sets i
 
 ### An emoji is refused although it looks like one
 
-A free-form reaction must be exactly one emoji: no text, spaces or second emoji. Check for a trailing space from a form field. If every emoji is refused with `InvalidReactionConfiguration`, PHP's PCRE is older than 10.40; check `PCRE_VERSION` and update PHP.
+A free-form reaction must be exactly one emoji: no text, spaces or second emoji. Check for a trailing space from a form field. If every emoji is refused with `InvalidReactionConfiguration`, PHP's PCRE is older than 10.40; check `PCRE_VERSION`. On PHP 8.1 a build that bundles PCRE (Windows, the official Docker images) stays on 10.39, so use a build linked to the system PCRE, such as the Debian or Ubuntu packages.
 
 ### Two rows for the same post in single mode
 
@@ -27,3 +27,7 @@ The migration gives `type_key` a binary collation (`utf8mb4_bin`) on MySQL and M
 ### "The [reactions] table already exists"
 
 Another package or migration already created a `reactions` table. Set `pharaonic.reacts.table` to another name before migrating.
+
+### "Record has changed since last read" on MariaDB
+
+MariaDB 11.6.2 and later turn on `innodb_snapshot_isolation` by default, and refuse a locking read of a row that changed after the transaction's snapshot (error 1020). Outside your own transaction the package restarts the write, up to five times. Inside your `DB::transaction()` the snapshot is yours, so the error reaches you, like a deadlock: retry your transaction, or call the package outside it.
