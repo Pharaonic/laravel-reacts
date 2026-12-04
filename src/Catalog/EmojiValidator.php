@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pharaonic\Laravel\Reacts\Catalog;
 
 use Pharaonic\Laravel\Reacts\Exceptions\InvalidReactionConfiguration;
+use Pharaonic\Laravel\Reacts\Support\MessageTranslator;
 use Pharaonic\Laravel\Reacts\Support\Settings;
 
 /**
@@ -97,10 +98,7 @@ final class EmojiValidator
     private static function assertSupported(): void
     {
         if (! self::isSupported()) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'Free-form emoji reactions need PCRE2 10.40 or later for its Unicode emoji properties; this PHP uses PCRE %s.',
-                PCRE_VERSION
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.emoji_unsupported', ['version' => PCRE_VERSION]));
         }
     }
 }

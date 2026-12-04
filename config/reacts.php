@@ -1,28 +1,44 @@
 <?php
 
+declare(strict_types=1);
+
 return [
 
     /*
     |--------------------------------------------------------------------------
-    | Reaction model and table
+    | Connection, reaction model and table
     |--------------------------------------------------------------------------
-    |
-    | model: the package Reaction model or a subclass of it. A subclass that
-    | sets $table or $connection uses that instead of the settings below.
-    |
-    | table: the table the migration creates. Set it before migrating:
-    | changing it later does not rename an existing table.
     |
     | connection: null for the default connection, or a name in
     | database.connections.
     |
+    | model: the package Reaction model or a subclass of it. A subclass that
+    | sets $table or $connection uses that instead of these settings.
+    |
+    | table: the table the migration creates. Set it before migrating:
+    | changing it later does not rename an existing table.
+    |
     */
+
+    'connection' => null,
 
     'model' => \Pharaonic\Laravel\Reacts\Models\Reaction::class,
 
     'table' => 'reactions',
 
-    'connection' => null,
+    /*
+    |--------------------------------------------------------------------------
+    | Events
+    |--------------------------------------------------------------------------
+    |
+    | events: dispatch ReactionCreated, ReactionReplaced and ReactionRemoved.
+    | They are dispatched once the outermost database transaction commits,
+    | and not at all when it rolls back. Reaction::withoutReactionEvents()
+    | silences them for one callback.
+    |
+    */
+
+    'events' => true,
 
     /*
     |--------------------------------------------------------------------------

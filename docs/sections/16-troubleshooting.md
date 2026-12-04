@@ -27,3 +27,7 @@ The migration gives `type_key` a binary collation (`utf8mb4_bin`) on MySQL and M
 ### "The [reactions] table already exists"
 
 Another package or migration already created a `reactions` table. Set `pharaonic.reacts.table` to another name before migrating.
+
+### "Record has changed since last read" on MariaDB
+
+MariaDB 11.6.2 and later turn on `innodb_snapshot_isolation` by default, and refuse a locking read of a row that changed after the transaction's snapshot (error 1020). Outside your own transaction the package restarts the write, up to five times. Inside your `DB::transaction()` the snapshot is yours, so the error reaches you, like a deadlock: retry your transaction, or call the package outside it.
