@@ -13,6 +13,7 @@ use Pharaonic\Laravel\Reacts\Tests\Fixtures\ReactionConnection;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\Schema as Fixtures;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\SinglePost;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\SocialReaction;
+use Pharaonic\Laravel\Reacts\Tests\Fixtures\UpdatedAtOnlyReaction;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\User;
 
 /*
@@ -80,4 +81,18 @@ test('an enum connection on the model resolves to its name', function () {
     };
 
     $this->assertSame('secondary', $reaction->getConnectionName());
+});
+
+test('a model without a created at column replaces in single mode', function () {
+    config(['pharaonic.reacts.model' => UpdatedAtOnlyReaction::class]);
+    $user = User::create();
+    $post = SinglePost::create();
+
+    $this->assertTrue($user->react($post, 'like'));
+    $this->assertTrue($user->react($post, 'love'));
+
+    $row = DB::table('reactions')->sole();
+    $this->assertSame('love', $row->type_key);
+    $this->assertNull($row->created_at);
+    $this->assertNotNull($row->updated_at);
 });
