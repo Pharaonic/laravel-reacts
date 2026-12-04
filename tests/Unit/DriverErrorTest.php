@@ -72,6 +72,32 @@ class DriverErrorTest extends TestCase
         $this->assertSame($conflict, ReactionManager::isSnapshotConflict($this->exception($sqlState, $driverCode, $message)));
     }
 
+    /**
+     * @return array<string, array{0: string, 1: int|null, 2: string, 3: bool}>
+     */
+    public function deadlocks(): array
+    {
+        return [
+            'mysql deadlock' => ['40001', 1213, 'Deadlock found when trying to get lock', true],
+            'deadlock code with another sqlstate' => ['HY000', 1213, 'Deadlock found when trying to get lock', true],
+            'pgsql deadlock detected' => ['40P01', 7, 'ERROR:  deadlock detected', true],
+            'pgsql serialization failure' => ['40001', 7, 'ERROR:  could not serialize access', true],
+            'sqlsrv deadlock victim' => ['40001', 1205, 'Transaction was deadlocked on lock resources', true],
+            'mariadb snapshot conflict' => ['HY000', 1020, "Record has changed since last read in table 'reactions'", false],
+            'mysql lock wait timeout' => ['HY000', 1205, 'Lock wait timeout exceeded', false],
+            'mysql duplicate entry' => ['23000', 1062, "Duplicate entry 'x' for key 'reactions_identity_unique'", false],
+            'sqlite locked' => ['HY000', 5, 'database is locked', false],
+        ];
+    }
+
+    /**
+     * @dataProvider deadlocks
+     */
+    public function test_only_deadlocks_are_recognized(string $sqlState, ?int $driverCode, string $message, bool $deadlock): void
+    {
+        $this->assertSame($deadlock, ReactionManager::isDeadlock($this->exception($sqlState, $driverCode, $message)));
+    }
+
     public function test_bindings_never_change_the_classification(): void
     {
         // Laravel appends the statement with its bindings to the message.
@@ -79,12 +105,14 @@ class DriverErrorTest extends TestCase
             'UNIQUE constraint failed: reactions.identity_hash',
             "Duplicate entry 'x' for key 'reactions_identity_unique'",
             "Record has changed since last read in table 'reactions'",
+            'Deadlock found when trying to get lock',
         ]);
 
         $this->assertStringContainsString('UNIQUE constraint failed', $exception->getMessage());
         $this->assertStringContainsString('Record has changed since last read', $exception->getMessage());
         $this->assertFalse(ReactionManager::isUniqueViolation($exception));
         $this->assertFalse(ReactionManager::isSnapshotConflict($exception));
+        $this->assertFalse(ReactionManager::isDeadlock($exception));
     }
 
     public function test_the_driver_text_is_read_from_the_pdo_message_without_error_info(): void
