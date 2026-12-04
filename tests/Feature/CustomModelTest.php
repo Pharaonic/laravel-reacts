@@ -13,6 +13,7 @@ use Pharaonic\Laravel\Reacts\Tests\Fixtures\Post;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\Schema as Fixtures;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\SinglePost;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\SocialReaction;
+use Pharaonic\Laravel\Reacts\Tests\Fixtures\UpdatedAtOnlyReaction;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\User;
 use Pharaonic\Laravel\Reacts\Tests\TestCase;
 
@@ -79,5 +80,21 @@ class CustomModelTest extends TestCase
 
         User::create()->react(Post::create(), 'like');
         $this->assertSame(1, DB::connection('secondary')->table('explicit_reactions')->count());
+    }
+
+    public function test_a_model_without_a_created_at_column_replaces_in_single_mode(): void
+    {
+        config(['pharaonic.reacts.model' => UpdatedAtOnlyReaction::class]);
+        $user = User::create();
+        $post = SinglePost::create();
+
+        $this->assertTrue($user->react($post, 'like'));
+        $this->assertTrue($user->react($post, 'love'));
+
+        $rows = DB::table('reactions')->get();
+        $this->assertCount(1, $rows);
+        $this->assertSame('love', $rows[0]->type_key);
+        $this->assertNull($rows[0]->created_at);
+        $this->assertNotNull($rows[0]->updated_at);
     }
 }

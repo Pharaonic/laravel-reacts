@@ -32,6 +32,7 @@ class ConfigurationTest extends TestCase
             'no label' => [['definitions.zap' => ['emoji' => '⚡']], 'needs a label'],
             'unknown definition field' => [['definitions.zap' => ['label' => 'Zap', 'colour' => 'x']], 'unknown fields'],
             'unknown group field' => [['groups.posts.except' => ['like']], 'unknown fields'],
+            'overrides group field' => [['groups.posts.overrides' => ['like' => ['label' => 'Thumbs up']]], 'unknown fields'],
             'default group' => [['default_group' => 'nope'], 'default_group'],
             'free form' => [['groups.posts.free_form' => 'yes'], 'free_form'],
             'unsafe icon' => [['definitions.zap' => ['label' => 'Zap', 'icon' => 'javascript:x']], 'icon'],

@@ -58,11 +58,19 @@ class ServiceProviderTest extends TestCase
             $published = [];
 
             foreach (ServiceProvider::pathsToPublish(ReactsServiceProvider::class, $tag) as $from => $to) {
-                $published[realpath($from) ?: $from] = $to;
+                $published[self::normalizedPath(realpath($from) ?: $from)] = self::normalizedPath($to);
             }
 
-            $this->assertArrayHasKey($source, $published, $tag);
-            $this->assertSame($target, $published[$source], $tag);
+            $this->assertArrayHasKey(self::normalizedPath($source), $published, $tag);
+            $this->assertSame(self::normalizedPath($target), $published[self::normalizedPath($source)], $tag);
         }
+    }
+
+    /**
+     * The path with forward slashes, so Windows paths compare equal.
+     */
+    private static function normalizedPath(string $path): string
+    {
+        return str_replace('\\', '/', $path);
     }
 }
