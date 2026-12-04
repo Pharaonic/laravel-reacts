@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Pharaonic\Laravel\Reacts\Catalog\EmojiValidator;
 
 beforeEach(function () {

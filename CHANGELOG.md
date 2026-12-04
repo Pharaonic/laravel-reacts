@@ -2,6 +2,34 @@
 
 All notable changes to this project are documented here.
 
+## 8.1.0 - Unreleased
+
+### Added
+
+- `events` setting and `Reaction::withoutReactionEvents()` to turn the package's events off, globally or for one callback.
+- English and Arabic translations in the `reacts` namespace for exception messages and reaction labels, published with the `reacts-translations` tag.
+- MariaDB 11 in CI, next to MySQL 8.4 and PostgreSQL 16, inside the required quality gate.
+- An upgrade guide in the documentation.
+
+### Changed
+
+- `ReactionCreated`, `ReactionReplaced` and `ReactionRemoved` are dispatched once the outermost database transaction commits, and dropped when it rolls back; before, they were dispatched inside a caller's transaction.
+- `ReactionView` labels come from `reacts::types.<key>` when the current locale has one, and from the configured label otherwise.
+- The configuration file lists `connection` before `model` and `table`.
+- Every PHP file declares `strict_types`, including the configuration file and the migration.
+- `illuminate/container`, `illuminate/events` and `illuminate/translation` are required directly, because the package uses them.
+- CI runs as staged jobs with a final quality gate, and third-party actions are pinned to commit SHAs.
+
+### Fixed
+
+- On MariaDB 11.6.2 and later, concurrent writes on a pair failed with error 1020 ("Record has changed since last read"); outside a caller's transaction the write now restarts, after a short randomized pause.
+- Database errors are recognized from the driver's SQLSTATE and error code only, never from the exception's message, which also holds the query's bindings. A stored value quoting "UNIQUE constraint failed" or "Record has changed since last read" could make another error pass for "already reacted" or for a conflict to retry.
+- The PCRE requirement for free-form emoji in the installation and troubleshooting docs is accurate for PHP 8.0 and 8.1.
+
+### Compatibility
+
+- Behavior Changes from 8.0.x: event timing inside a caller's transaction, translated exception messages and labels in non-English locales. English messages read as before. See the upgrade guide.
+
 ## 8.0.0 - 2026-11-14
 
 First release of the Laravel 8 line, built from 7.0.0.

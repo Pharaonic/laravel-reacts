@@ -9,7 +9,7 @@ use UnexpectedValueException;
 /**
  * A pharaonic.reacts setting, or a value a model contract returned, that the
  * package cannot work with: unknown groups, inheritance cycles, model classes,
- * table or connection names, cache settings, modes, or definition shapes.
+ * table or connection names, modes, switches, or definition shapes.
  */
 class InvalidReactionConfiguration extends UnexpectedValueException
 {
