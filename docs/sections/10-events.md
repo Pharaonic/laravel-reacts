@@ -44,6 +44,36 @@ DB::transaction(function () use ($user, $post) {
 The package learns about commits from Laravel's transaction events. A connection first opened after `Event::fake()` without a list of events sends them to the fake, so reaction events made inside a transaction on it are never released. In tests, fake only the reaction events: `Event::fake([ReactionCreated::class])`.
 :::
 
+### Tests with RefreshDatabase
+
+`RefreshDatabase` runs each test inside a transaction that it opens without Laravel's transaction events and never commits. The package does not count it: the events of a test are dispatched as if it were not there, right after a change made outside the test's own transactions, and when the test's outermost `DB::transaction()` commits otherwise. So `Event::assertDispatched()` sees them.
+
+```php
+use App\Post;
+use App\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Pharaonic\Laravel\Reacts\Events\ReactionCreated;
+
+class ReactionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_a_reaction_dispatches_its_event(): void
+    {
+        Event::fake([ReactionCreated::class]);
+        $user = factory(User::class)->create();
+        $post = factory(Post::class)->create();
+
+        $user->react($post, 'love');
+
+        Event::assertDispatched(ReactionCreated::class);
+    }
+}
+```
+
+Laravel 6 opens that transaction only on a database that is not in memory; on an in-memory SQLite database the test has no transaction to wait for.
+
 ### Turning events off
 
 Set `events` to `false` in `config/pharaonic/reacts.php` to never dispatch them. To silence them for one piece of work, such as an import, wrap it in `Reaction::withoutReactionEvents()`:
