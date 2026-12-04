@@ -7,6 +7,7 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - In single mode, replacing a reaction with a custom reaction model that sets `CREATED_AT` or `UPDATED_AT` to `null` failed with a database error; the replacement now skips the missing column. This also makes static analysis pass on PHP 8.5 with the lowest dependencies.
+- In an application's tests that use `RefreshDatabase`, the reaction events waited for the transaction it opens around each test, which never commits, so `Event::fake()` never saw them. That transaction no longer counts: the events are dispatched as if it were not there.
 
 ## 13.1.0 - 2026-12-04
 
