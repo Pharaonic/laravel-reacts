@@ -11,6 +11,7 @@ use Pharaonic\Laravel\Reacts\Tests\Fixtures\Post;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\Schema as Fixtures;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\SinglePost;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\SocialReaction;
+use Pharaonic\Laravel\Reacts\Tests\Fixtures\UpdatedAtOnlyReaction;
 use Pharaonic\Laravel\Reacts\Tests\Fixtures\User;
 
 /*
@@ -65,4 +66,19 @@ test('an explicit table and connection win over the settings', function () {
 
     User::create()->react(Post::create(), 'like');
     $this->assertSame(1, DB::connection('secondary')->table('explicit_reactions')->count());
+});
+
+test('a model without a created at column replaces in single mode', function () {
+    config(['pharaonic.reacts.model' => UpdatedAtOnlyReaction::class]);
+    $user = User::create();
+    $post = SinglePost::create();
+
+    $this->assertTrue($user->react($post, 'like'));
+    $this->assertTrue($user->react($post, 'love'));
+
+    $rows = DB::table('reactions')->get();
+    $this->assertCount(1, $rows);
+    $this->assertSame('love', $rows[0]->type_key);
+    $this->assertNull($rows[0]->created_at);
+    $this->assertNotNull($rows[0]->updated_at);
 });
