@@ -37,6 +37,14 @@ The published file keeps the package's file name, `2026_11_13_000001_create_phar
 The migration stops with an error when the table already exists. Set `pharaonic.reacts.table` to another name before migrating, or move that table out of the way first.
 :::
 
+### Publish Translations
+
+The package ships English and Arabic messages and labels. To change them, publish them to `lang/vendor/reacts` (`resources/lang/vendor/reacts` in an application that kept the older layout; see [Configuration](#configuration)):
+
+```bash title="Terminal" no-line-numbers
+php artisan vendor:publish --tag=reacts-translations
+```
+
 ### Publish Configuration
 
 Publish the configuration to define your own reaction types and groups:

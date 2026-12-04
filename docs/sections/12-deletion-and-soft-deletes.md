@@ -9,6 +9,8 @@ When a model with `CanReact` is deleted, the reactions it gave are deleted. When
 
 A force delete always removes them while `cleanup_on_delete` is on. Cleanup runs without the reaction policy and dispatches no `ReactionRemoved`.
 
+Cleanup is one delete on the reactions connection, run after the model's own delete. To delete the model and its reactions together, wrap the delete in `DB::transaction()` when both use the same connection; across two connections the two deletes cannot be atomic.
+
 ### Mass deletes
 
 Query deletes such as `Post::where('draft', true)->delete()` do not fire model events, so they leave the reactions behind. Delete them with the same query on the reactions table:

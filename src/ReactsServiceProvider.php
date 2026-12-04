@@ -4,18 +4,36 @@ declare(strict_types=1);
 
 namespace Pharaonic\Laravel\Reacts;
 
+use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Database\Events\TransactionCommitted;
+use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Pharaonic\Laravel\Reacts\Support\Transactions;
 
 final class ReactsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/reacts.php', 'pharaonic.reacts');
+
+        $this->app->singleton(Transactions::class);
     }
 
     public function boot(): void
     {
+        Event::listen(TransactionBeginning::class, function (TransactionBeginning $event): void {
+            $this->transactions()->began($event);
+        });
+        Event::listen(TransactionCommitted::class, function (TransactionCommitted $event): void {
+            $this->transactions()->committed($event);
+        });
+        Event::listen(TransactionRolledBack::class, function (TransactionRolledBack $event): void {
+            $this->transactions()->rolledBack($event);
+        });
+
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'reacts');
 
         if ($this->app->runningInConsole()) {
             $this->publishes([
@@ -25,6 +43,15 @@ final class ReactsServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../database/migrations' => $this->app->databasePath('migrations'),
             ], ['pharaonic', 'laravel-reacts', 'pharaonic-migrations', 'reacts-migrations']);
+
+            $this->publishes([
+                __DIR__.'/../resources/lang' => lang_path('vendor/reacts'),
+            ], ['pharaonic', 'laravel-reacts', 'pharaonic-translations', 'reacts-translations']);
         }
+    }
+
+    private function transactions(): Transactions
+    {
+        return $this->app->make(Transactions::class);
     }
 }
