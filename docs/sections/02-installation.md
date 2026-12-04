@@ -4,7 +4,7 @@ Install the package with Composer and create its table.
 
 ### Requirements
 
-- PHP 8.3, 8.4 or 8.5
+- PHP 8.3, 8.4, 8.5 or 8.6
 - Laravel 13
 - MySQL, MariaDB, PostgreSQL or SQLite
 - PCRE2 10.40 or later for free-form emoji (PHP's bundled PCRE on most current builds)

@@ -24,7 +24,7 @@
     "source": "https://github.com/Pharaonic/laravel-reacts"
   },
   "require": {
-    "php": ">=8.3 <8.6",
+    "php": ">=8.3 <8.7",
     "ext-mbstring": "*",
     "illuminate/container": "^13.0",
     "illuminate/contracts": "^13.0",
@@ -34,11 +34,11 @@
     "illuminate/translation": "^13.0"
   },
   "require-dev": {
-    "laravel/pint": "^1.20",
+    "laravel/pint": "^1.30.6",
     "orchestra/testbench": "^11.0",
-    "pestphp/pest": "^4.0",
+    "pestphp/pest": "^4.0 || ^5.3.4",
     "phpstan/phpstan": "^2.1.33",
-    "phpunit/phpunit": "^12.5.8"
+    "phpunit/phpunit": "^12.5.8 || ^13.4.5"
   },
   "autoload": {
     "psr-4": {
