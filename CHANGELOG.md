@@ -48,7 +48,7 @@ First release of the Laravel 7 line, built from 6.0.0.
 - Laravel 7.30+ on PHP 8.0.
 - The same API and behavior as 6.0.0.
 
-## 6.0.0 - Unreleased
+## 6.0.0 - 2026-11-14
 
 ### Added
 
