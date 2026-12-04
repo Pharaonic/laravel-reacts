@@ -31,10 +31,9 @@ final class ReactionModelResolver
         }
 
         if (! is_string($class) || ! class_exists($class) || ! is_a($class, Reaction::class, true)) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The pharaonic.reacts.model setting must name %s or a subclass of it, not %s.',
-                Reaction::class, Settings::describe($class)
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.model_setting', [
+                'class' => Reaction::class, 'value' => Settings::describe($class),
+            ]));
         }
 
         return $class;
@@ -61,10 +60,7 @@ final class ReactionModelResolver
         }
 
         if (! is_string($table) || preg_match(self::TABLE_PATTERN, $table) !== 1) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The pharaonic.reacts.table setting must be a table name (letters, digits and "_", up to 64), not %s.',
-                Settings::describe($table)
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.table_setting', ['value' => Settings::describe($table)]));
         }
 
         return $table;
@@ -84,10 +80,7 @@ final class ReactionModelResolver
         }
 
         if (! is_string($connection) || $connection === '' || ! is_array(Config::get('database.connections.'.$connection))) {
-            throw new InvalidReactionConfiguration(sprintf(
-                'The pharaonic.reacts.connection setting must be null or a connection in database.connections, not %s.',
-                Settings::describe($connection)
-            ));
+            throw new InvalidReactionConfiguration(MessageTranslator::get('exceptions.connection_setting', ['value' => Settings::describe($connection)]));
         }
 
         return $connection;
