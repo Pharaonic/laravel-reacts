@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## 13.2.0 - Unreleased
 
+### Added
+
+- Laravel Boost resources: a `resources/boost/guidelines/core.blade.php` guideline and a `reacts-development` skill, installed into your coding agent by `php artisan boost:install` with Boost 2. The docs have an AI Ready section.
+
 ### Fixed
 
 - In single mode, replacing a reaction with a custom reaction model that sets `CREATED_AT` or `UPDATED_AT` to `null` failed with a database error; the replacement now skips the missing column. This also makes static analysis pass on PHP 8.5 with the lowest dependencies.
