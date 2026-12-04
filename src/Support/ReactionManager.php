@@ -612,7 +612,8 @@ final class ReactionManager
         $changes = ['type_key' => $key, 'identity_hash' => $identity, 'single_slot_hash' => $pair];
 
         if ($reaction->usesTimestamps()) {
-            $changes += [$reaction->getCreatedAtColumn() => $now, $reaction->getUpdatedAtColumn() => $now];
+            // A model may set CREATED_AT or UPDATED_AT to null to go without that column.
+            $changes += array_fill_keys(array_filter([$reaction->getCreatedAtColumn(), $reaction->getUpdatedAtColumn()]), $now);
         }
 
         self::query()->toBase()->where($reaction->getKeyName(), $reaction->getKey())->update($changes);
